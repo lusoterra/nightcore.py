@@ -19,7 +19,7 @@ Register-ArgumentCompleter -Native -CommandName @('nightcore', 'nightcore-bundle
         '-s', '--speed', '-r', '--reciprocal', '-y', '--overwrite',
         '-q', '--quiet', '-R', '--resample', '-F', '--format',
         '--lossy-opts=', '--batch', '--stats', '--recurse',
-        '-p', '--pitch', '-S', '--semitones', '-n', '--dry-run',
+        '-p', '--swap', '-S', '--semitones', '-n', '--dry-run',
         '--autorename', '--no-delete-tags', '--no-stamp', '--no-pipeline',
         '-o', '--output', '--output-folder', '--in-place',
         '-N', '--renametag', '--tag-template', '--cover', '--mkvid',

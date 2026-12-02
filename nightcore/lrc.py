@@ -105,13 +105,12 @@ def run_lrc(args, input_path, out_dir, ctx):
     Returns a process-style exit code.
     """
     speed = ctx["speed"]
-    eff_semitones = ctx["eff_semitones"]
     if args.denightcore:
         print("Error: --denightcore is not supported for .lrc lyrics "
               "(use -s)", file=sys.stderr)
         return 1
-    if args.pitch or eff_semitones is not None:
-        print("Error: -p/-S pitch shifting is not supported for .lrc "
+    if ctx.get("pitch_mode") or ctx.get("combo"):
+        print("Error: pitch shifting (-p/-S) is not supported for .lrc "
               "lyrics (only -s retiming)", file=sys.stderr)
         return 1
     # Everything else (-F, --tag-template, -R, --cover,

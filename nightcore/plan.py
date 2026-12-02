@@ -31,7 +31,7 @@ def denightcore_verdict(d_st, target_rate, is_lossy_output, codec,
 
 
 def resolve_audio_naming(args, tmpl, input_path, speed,
-                           combo, st_signed, combo_seq, eff_semitones,
+                           combo, st_signed, combo_seq, pitch_mode,
                            denight=None, quiet=False):
     """Compute everything the output filename needs, without converting.
 
@@ -116,12 +116,13 @@ def resolve_audio_naming(args, tmpl, input_path, speed,
     else:
         # Float/unknown depth (e.g. 32-bit float masters): rate only.
         middle_suffix = f" [{format_rate(sample_rate)}]"
-    # -S/--semitones implies pitch-only; -p is the -s spelling of the same.
-    # Alongside -S, -p is completely ignored (same amount either way).
-    # -D inverts the stamp-recorded shift: pitch is needed whenever the
-    # recorded st != 0.
-    pitch_mode = ((args.pitch or eff_semitones is not None) and speed != 1.0
-                  or (args.denightcore and d_st != 0.0))
+    # -S/--semitones implies pitch-only; -p/--swap converts speed to its
+    # semitone equivalent (same pitch-only job). The forward pitch_mode is
+    # computed in main (accounting for -p/--swap); -D inverts the
+    # stamp-recorded shift, so pitch is needed whenever the recorded
+    # st != 0.
+    if args.denightcore and d_st != 0.0:
+        pitch_mode = True
     if pitch_mode:
         # In pitch mode the shift is semitones; --semitones input is reused
         # verbatim, otherwise derived from the speed factor. Full precision
@@ -385,7 +386,7 @@ def predict_audio_stem(args, ctx, audio_path):
         naming = resolve_audio_naming(
             args, ctx["tmpl"], Path(audio_path),
             ctx["speed"], ctx["combo"], ctx["st_signed"],
-            ctx["combo_seq"], ctx["eff_semitones"],
+            ctx["combo_seq"], ctx["pitch_mode"],
             denight=None, quiet=True)
     except (OSError, ValueError):
         return None
@@ -501,11 +502,9 @@ def fast_default_stem(args, ctx, audio_path):
         speed = ctx["speed"]
         combo = ctx["combo"]
         st_signed = ctx["st_signed"]
-        eff_semitones = ctx["eff_semitones"]
+        pitch_mode = ctx["pitch_mode"]
     except KeyError:
         return None
-    pitch_mode = ((args.pitch or eff_semitones is not None)
-                  and speed != 1.0)
     if pitch_mode:
         if combo:
             diff_bare = f"{speed!r}x {st_signed!r}st"

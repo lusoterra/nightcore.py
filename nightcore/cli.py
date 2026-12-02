@@ -9,7 +9,7 @@ import signal
 import sys
 
 from . import __full_version__, util
-from .audio import speed_from_semitones
+from .audio import semitones_from_speed, speed_from_semitones
 from .backends import detect_lossy_dialect, run_check, select_lossy_backend
 from .constants import AUDIO_EXTS, COVER_ART_EXTS, COVER_ART_NAMES, LOSS_DEFAULTS, OUTPUT_FORMATS, _IMAGE_MIME
 from .convert import run_conversion
@@ -138,14 +138,14 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "-p", "--pitch",
+        "-p", "--swap",
         action="store_true",
         default=False,
         help=(
-            "Pitch-shift only, keep duration (needs rubberband;\n"
-            "a modifier on -s/-S: the amount comes from there)\n"
-            "Labelled [Nst] rounded to 2 decimals for display (exact\n"
-            "values live in the pipeline tag; -D inverts exactly)"
+            "Swap the shift axis: -s speed becomes the equivalent\n"
+            "semitone pitch shift (duration kept, needs rubberband);\n"
+            "-S semitones become the equivalent tape speed (pitch\n"
+            "follows speed). Needs one amount from -s/-S."
         )
     )
 
@@ -154,7 +154,7 @@ def parse_arguments():
         type=float,
         default=None,
         metavar="ST",
-        help="Pitch-shift by ST semitones (alone: pitch-only;\nwith -s: speed+pitch combo like [1.2x 2.16st])"
+        help="Pitch-shift by ST semitones (alone: pitch-only;\nwith -s: speed+pitch combo like [1.2x 2.16st];\nwith -p: tape speed by the equivalent factor)"
     )
 
     parser.add_argument(
@@ -242,7 +242,9 @@ def parse_arguments():
         default=False,
         help="With -N: renametag alongside the inputs instead of\n"
              "copying to ./renametag/ (asks [y/N] first: originals move;\n"
-             "cannot be combined with -o or --output-folder)"
+             "cannot be combined with -o or --output-folder).\n"
+             "Without -N: convert a single file next to itself and\n"
+             "delete the original (needs -y; the original is removed)"
     )
 
     parser.add_argument(
@@ -572,10 +574,16 @@ def main():
         print("Error: -S/--semitones must be non-zero "
               "(0 st is no pitch shift)", file=sys.stderr)
         return 1
-    if args.pitch and args.semitones is None and args.speed == 1.0 \
+    if args.swap and args.semitones is None and args.speed == 1.0 \
             and not args.denightcore:
-        print("Error: -p/--pitch needs an amount from -s/--speed or "
-              "-S/--semitones (it only modifies that shift)",
+        print("Error: -p/--swap needs an amount from -s/--speed or "
+              "-S/--semitones (it only swaps that shift)",
+              file=sys.stderr)
+        return 1
+    if args.swap and args.semitones is not None and args.speed != 1.0 \
+            and not args.denightcore:
+        print("Error: -p/--swap takes exactly one amount "
+              "(from -s/--speed or -S/--semitones), not both",
               file=sys.stderr)
         return 1
     # -D reads the shift from the stamp, so any explicit shift flag is
@@ -585,13 +593,61 @@ def main():
     if args.denightcore:
         for flag, bad in (("-s/--speed", args.speed != 1.0),
                           ("-S/--semitones", args.semitones is not None),
-                          ("-p/--pitch", args.pitch),
+                          ("-p/--swap", args.swap),
                           ("-r/--reciprocal", args.reciprocal)):
             if bad:
                 print(f"Error: --denightcore cannot be combined with {flag} "
                       "(it reads the shift from the stamp tag)",
                       file=sys.stderr)
                 return 1
+
+    # --- effective shift ---
+    # -s is a tape speed (pitch follows speed), -S is a pitch-only shift.
+    # -p/--swap converts one into the other: -s X -p becomes a pitch shift
+    # by the X-equivalent semitones (duration kept), -S ST -p becomes a
+    # tape speed by the ST-equivalent factor. -s -S together (no -p) is a
+    # combined speed-then-pitch job. These effective values feed the audio
+    # and video paths (and .lrc/.ass sidecar retiming).
+    has_speed = args.speed != 1.0
+    has_st = args.semitones is not None
+    if args.swap:
+        if has_speed:
+            # speed -> semitones: pitch-only shift by the equivalent
+            # (the -S spelling of the same job).
+            st = semitones_from_speed(args.speed)
+            st_signed = -st if args.reciprocal else st
+            speed = speed_from_semitones(st_signed)
+            combo = False
+            combo_seq = 1.0
+            pitch_mode = True
+        else:
+            # semitones -> speed: tape speed by the equivalent factor
+            # (the -s spelling of the same job).
+            speed = speed_from_semitones(args.semitones)
+            if args.reciprocal:
+                speed = 1.0 / speed
+            st_signed = None
+            combo = False
+            combo_seq = 1.0
+            pitch_mode = False
+    else:
+        st_signed = None
+        if has_st:
+            st_signed = -args.semitones if args.reciprocal else args.semitones
+        combo = has_speed and has_st
+        combo_seq = speed_from_semitones(st_signed) if combo else 1.0
+        if has_st and not combo:
+            speed = speed_from_semitones(args.semitones)
+        else:
+            speed = args.speed
+        pitch_mode = has_st and not combo
+
+    if speed <= 0 or not math.isfinite(speed):
+        print("Error: Speed factor must be a finite number > 0", file=sys.stderr)
+        return 1
+
+    if args.reciprocal and not args.swap:
+        speed = 1 / speed
 
     cover_flag = None
     if args.cover:
@@ -763,11 +819,11 @@ def main():
                 "backend": None,
                 "no_stamp": args.no_stamp,
                 "no_pipeline": args.no_pipeline,
-                "speed": args.speed,
-                "combo": False,
-                "st_signed": None,
-                "combo_seq": 1.0,
-                "eff_semitones": args.semitones,
+                "speed": speed,
+                "combo": combo,
+                "st_signed": st_signed,
+                "combo_seq": combo_seq,
+                "pitch_mode": pitch_mode,
             }
             # .lrc/.ass sidecars retime first, then each video.
             _failed = []
@@ -825,32 +881,6 @@ def main():
         )
         return 1
 
-    # -S alone (or with -p) is pitch-only; -s + -S together is one
-    # combined speedup-then-pitch job: bit-perfect asetrate first, then
-    # SoX upsamples by the semitone factor and rubberband (R3 defaults)
-    # pitch-shifts.
-    eff_semitones = args.semitones
-    combo = eff_semitones is not None and args.speed != 1.0
-    # st_signed is the semitone amount actually applied (reciprocal negates).
-    if eff_semitones is None:
-        st_signed = None
-    elif args.reciprocal:
-        st_signed = -eff_semitones
-    else:
-        st_signed = eff_semitones
-    combo_seq = speed_from_semitones(st_signed) if combo else 1.0
-    if eff_semitones is not None and not combo:
-        speed = speed_from_semitones(eff_semitones)
-    else:
-        speed = args.speed
-
-    if speed <= 0 or not math.isfinite(speed):
-        print("Error: Speed factor must be a finite number > 0", file=sys.stderr)
-        return 1
-
-    if args.reciprocal:
-        speed = 1 / speed
-
     if args.output is not None:
         if args.batch is not None or len(args.input) > 1:
             print("Error: -o/--output needs a single input "
@@ -863,9 +893,21 @@ def main():
                   "(e.g. -o mix.mp3)", file=sys.stderr)
             return 1
     if args.in_place and not args.renametag:
-        print("Error: --in-place needs -N/--renametag "
-              "(only renametagging works in place)", file=sys.stderr)
-        return 1
+        # Conversion in place: write the output next to the input and
+        # delete the original once it is replaced. Single-file only, and
+        # -y is the safety gate (this removes the source).
+        if not args.overwrite:
+            print("Error: --in-place (conversion) needs -y/--overwrite "
+                  "(it deletes the original)", file=sys.stderr)
+            return 1
+        if args.batch is not None:
+            print("Error: --in-place (conversion) needs a single input "
+                  "(no --batch)", file=sys.stderr)
+            return 1
+        if len(args.input) > 1:
+            print("Error: --in-place (conversion) needs a single input "
+                  "(one file only)", file=sys.stderr)
+            return 1
     if args.in_place and args.output_folder is not None:
         print("Error: --in-place cannot be combined with --output-folder "
               "(in place means alongside the inputs)", file=sys.stderr)
@@ -900,7 +942,7 @@ def main():
         # audio is a loud error (a [1.2x] name on untouched audio lies).
         for flag, bad in (("-s/--speed", args.speed != 1.0),
                           ("-S/--semitones", args.semitones is not None),
-                          ("-p/--pitch", args.pitch),
+                          ("-p/--swap", args.swap),
                           ("-r/--reciprocal", args.reciprocal),
                           ("-R/--resample", args.resample),
                           ("-D/--denightcore", args.denightcore)):
@@ -968,7 +1010,7 @@ def main():
         "combo": combo,
         "st_signed": st_signed,
         "combo_seq": combo_seq,
-        "eff_semitones": eff_semitones,
+        "pitch_mode": pitch_mode,
     }
 
     if args.batch is not None:

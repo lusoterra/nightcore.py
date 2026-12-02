@@ -23,7 +23,7 @@ def run_conversion(args, input_path, out_dir, ctx):
 
     ctx carries run-global values: tmpl, cover_flag, lossy_opts,
     backend, speed, combo, st_signed, combo_seq,
-    eff_semitones.
+    pitch_mode.
     Returns a process-style exit code.
     """
     tmpl = ctx["tmpl"]
@@ -34,7 +34,7 @@ def run_conversion(args, input_path, out_dir, ctx):
     combo = ctx["combo"]
     st_signed = ctx["st_signed"]
     combo_seq = ctx["combo_seq"]
-    eff_semitones = ctx["eff_semitones"]
+    pitch_mode = ctx["pitch_mode"]
 
     input_path = Path(input_path)
     if not input_path.is_file():
@@ -46,6 +46,11 @@ def run_conversion(args, input_path, out_dir, ctx):
 
     if input_path.suffix.lower() == ".ass":
         return run_ass(args, input_path, out_dir, ctx)
+
+    # --in-place conversion: output lands next to the input and the
+    # original is removed once the replacement is written (single-file
+    # runs only; main enforces -y).
+    in_place = getattr(args, "in_place", False)
 
     # Fast skip for batch reruns: predict the output name with no
     # ffprobe (filename + cheap tag read) and check it against the
@@ -87,8 +92,8 @@ def run_conversion(args, input_path, out_dir, ctx):
     denight_raw = ""
     if args.denightcore:
         for flag, bad in (("-s/--speed", args.speed != 1.0),
-                          ("-S/--semitones", eff_semitones is not None),
-                          ("-p/--pitch", args.pitch),
+                          ("-S/--semitones", args.semitones is not None),
+                          ("-p/--swap", args.swap),
                           ("-r/--reciprocal", args.reciprocal)):
             if bad:
                 print(f"Error: --denightcore cannot be combined with {flag} "
@@ -121,7 +126,7 @@ def run_conversion(args, input_path, out_dir, ctx):
                   "(restoring, not curating)", file=sys.stderr)
     naming = resolve_audio_naming(
         args, None if args.denightcore else tmpl, input_path, speed,
-        combo, st_signed, combo_seq, eff_semitones,
+        combo, st_signed, combo_seq, pitch_mode,
         denight=(None if not args.denightcore else {
             "d_speed": d_speed, "d_st": d_st, "d_seq": d_seq,
             "stamp_text": denight_raw,
@@ -382,7 +387,8 @@ def run_conversion(args, input_path, out_dir, ctx):
         if out_dir is not None:
             parent = out_dir
         else:
-            parent = single_parent(args, input_path)
+            parent = (input_path.parent if in_place
+                      else single_parent(args, input_path))
         outputs = [(suffix, parent / (sanitize_filename(name_base)
                                       + out_ext)) for suffix, _ in jobs]
         if args.output is not None and out_dir is None:
@@ -399,7 +405,8 @@ def run_conversion(args, input_path, out_dir, ctx):
         if out_dir is not None:
             parent = out_dir
         else:
-            parent = single_parent(args, input_path)
+            parent = (input_path.parent if in_place
+                      else single_parent(args, input_path))
         outputs = []
         for suffix, _ in jobs:
             outputs.append((
@@ -967,6 +974,16 @@ def run_conversion(args, input_path, out_dir, ctx):
                       f"bit-perfect: {'; '.join(bad)}", file=sys.stderr)
             else:
                 say(f"Bit-perfect denightcore of {input_path.name}")
+        if in_place:
+            # The replacement is fully written (and finalized): drop the
+            # original now. Same-filesystem inputs only; a failure here
+            # leaves the original intact next to the new file.
+            try:
+                input_path.unlink()
+                say(f"  removed original {input_path.name}")
+            except OSError as e:
+                print(f"Warning: cannot remove original {input_path.name}: "
+                      f"{e}", file=sys.stderr)
         return 0
 
     except subprocess.CalledProcessError as e:

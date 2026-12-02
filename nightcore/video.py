@@ -158,6 +158,7 @@ def _speedup_plan(args, song):
     speed_raw = args.speed if args.speed is not None else 1.0
     eff_st = args.semitones
     recip = bool(getattr(args, "reciprocal", False))
+    swap = bool(getattr(args, "swap", False))
     if getattr(args, "denightcore", False):
         stamped, _raw = read_shift_source(song)
         if stamped is None or (stamped[0] == 1.0 and stamped[1] == 0.0):
@@ -167,6 +168,26 @@ def _speedup_plan(args, song):
         d_speed, d_st = stamped
         duration_factor = 1.0 / d_speed if d_speed else 1.0
         pitch_extra = speed_from_semitones(-d_st)
+    elif swap:
+        # -p/--swap converts the amount to the other axis (mirrors the
+        # audio path in cli.py): -s speed -> pitch-only, -S -> tape speed.
+        if eff_st is not None and speed_raw != 1.0:
+            raise ValueError(
+                "-p/--swap takes exactly one amount "
+                "(from -s/--speed or -S/--semitones), not both")
+        if eff_st is not None:
+            # semitones -> speed: tape speed by the equivalent factor.
+            duration_factor = speed_from_semitones(eff_st)
+            if recip:
+                duration_factor = 1.0 / duration_factor
+            pitch_extra = 1.0
+        else:
+            # speed -> semitones: pitch-only shift.
+            pitch_factor = speed_raw
+            if recip:
+                pitch_factor = 1.0 / pitch_factor
+            duration_factor = 1.0
+            pitch_extra = pitch_factor
     elif eff_st is not None and speed_raw != 1.0:
         st_signed = -eff_st if recip else eff_st
         duration_factor = (1.0 / speed_raw) if recip else speed_raw
@@ -180,12 +201,6 @@ def _speedup_plan(args, song):
     else:
         duration_factor = (1.0 / speed_raw) if recip else speed_raw
         pitch_extra = 1.0
-    if getattr(args, "pitch", False) and not getattr(args, "denightcore", False):
-        if eff_st is not None and speed_raw != 1.0:
-            pitch_extra = duration_factor * pitch_extra
-        elif eff_st is None:
-            pitch_extra = duration_factor
-        duration_factor = 1.0
     if duration_factor <= 0 or not math.isfinite(duration_factor):
         raise ValueError("Speed factor must be a finite number > 0")
     if not math.isfinite(pitch_extra) or pitch_extra <= 0:

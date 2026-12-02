@@ -166,7 +166,7 @@ def run_mkvid(args):
         ("--batch", args.batch is not None),
         ("-s/--speed", args.speed != 1.0),
         ("-S/--semitones", args.semitones is not None),
-        ("-p/--pitch", args.pitch),
+        ("-p/--swap", args.swap),
         ("-r/--reciprocal", args.reciprocal),
         ("-R/--resample", args.resample),
         ("-D/--denightcore", args.denightcore),

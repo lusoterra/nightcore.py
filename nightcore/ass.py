@@ -73,8 +73,8 @@ def run_ass(args, input_path, out_dir, ctx):
         print("Error: --denightcore is not supported for .ass subtitles "
               "(use -s)", file=sys.stderr)
         return 1
-    if args.pitch or ctx.get("eff_semitones") is not None:
-        print("Error: -p/-S pitch shifting is not supported for .ass "
+    if ctx.get("pitch_mode") or ctx.get("combo"):
+        print("Error: pitch shifting (-p/-S) is not supported for .ass "
               "subtitles (only -s retiming)", file=sys.stderr)
         return 1
     output_path = ((out_dir if out_dir is not None

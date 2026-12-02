@@ -23,7 +23,7 @@ nightcore_words() {
         --batch \
         --stats \
         --recurse \
-        -p --pitch \
+        -p --swap \
         -S --semitones \
         -n --dry-run \
         --autorename \

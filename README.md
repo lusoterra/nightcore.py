@@ -20,7 +20,8 @@ of Nightcore. You can, of course, slow down music with it as well.
 
 - Speed songs up or slow them down bit-perfectly (-s 1.2) - pitch and tempo move together, this is the classic Nightcore effect
 - Resample to player-safe rates with -R ([88.2kHz], [96kHz]...), batch -R sorts them into std-samplerate/[codec]/
-- Pitch-shift without changing duration (-s 1.2 -p, -S 3.16st), or combine speed and pitch in one run (-s 1.2 -S 2.16)
+- Pitch-shift without changing duration (-s 1.2 -p, -S 3.16st), combine speed and pitch in one run (-s 1.2 -S 2.16), or convert a pitch shift to its equivalent tape speed (-S 2.16 -p)
+- Convert in place (-s 1.2 -y --in-place): write the nightcore file next to the source and delete the original
 - Undo anything with -D (reads the pipeline tag, never the filename; quality tags kept)
 - Share-friendly lossy encodes (-F mp3/opus/aac) - you pick the quality, the script picks the best encoder available
 - Convert whole folders with --batch: reruns skip finished files, -y redo them all
@@ -79,7 +80,7 @@ for a walkthrough), then:
 
 ```
 nightcore --pitch-diff 54 63        # 2.6687090560373763st, speed 1.1666666666666667x
-nightcore song.flac -S 2.6687090560373763 -p -y   # remake it: song [2.6687090560373763st].flac
+nightcore song.flac -S 2.6687090560373763 -y   # remake it: song [2.6687090560373763st].flac
 nightcore song.flac -s 1.2 -S 2.166866948 -y  # both: song [1.2x 2.166866948st].flac
 ```
 

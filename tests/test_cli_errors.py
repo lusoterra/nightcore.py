@@ -51,13 +51,19 @@ def _run(monkeypatch, argv):
 def test_pitch_without_amount_errors(monkeypatch, capsys):
     rc = _run(monkeypatch, ["-p", "song.flac"])
     assert rc == 1
-    assert "-p/--pitch needs an amount" in capsys.readouterr().err
+    assert "-p/--swap needs an amount" in capsys.readouterr().err
 
 
 def test_pitch_with_speed_zero_errors(monkeypatch, capsys):
     rc = _run(monkeypatch, ["-p", "-s", "1.0", "song.flac"])
     assert rc == 1
-    assert "-p/--pitch needs an amount" in capsys.readouterr().err
+    assert "-p/--swap needs an amount" in capsys.readouterr().err
+
+
+def test_swap_with_both_amounts_errors(monkeypatch, capsys):
+    rc = _run(monkeypatch, ["-p", "-s", "1.2", "-S", "2", "song.flac"])
+    assert rc == 1
+    assert "takes exactly one amount" in capsys.readouterr().err
 
 
 def test_semitones_zero_errors(monkeypatch, capsys):
@@ -227,10 +233,16 @@ def test_batch_with_output_errors(monkeypatch, capsys, tmp_path):
     assert "needs a single input" in capsys.readouterr().err
 
 
-def test_in_place_without_renametag_errors(monkeypatch, capsys):
+def test_in_place_conversion_without_y_errors(monkeypatch, capsys):
     rc = _run(monkeypatch, ["--in-place", "song.flac"])
     assert rc == 1
-    assert "needs -N/--renametag" in capsys.readouterr().err
+    assert "needs -y/--overwrite" in capsys.readouterr().err
+
+
+def test_in_place_conversion_with_batch_errors(monkeypatch, capsys, tmp_path):
+    rc = _run(monkeypatch, ["--in-place", "-y", "--batch", str(tmp_path)])
+    assert rc == 1
+    assert "needs a single input" in capsys.readouterr().err
 
 
 def test_output_needs_extension_errors(monkeypatch, capsys):

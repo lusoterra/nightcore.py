@@ -98,16 +98,20 @@ no source-quality or rate tags. With a genuine \fBqaac\fR on PATH (verified via
 even under wine), ALAC/AAC encode with CoreAudio; otherwise ffmpeg's
 encoders are used.
 .TP
-.B -p, --pitch
-Pitch-shift only, keep duration (needs rubberband; SoX upsamples first
-so shifted highs survive). Labelled semitones rounded to 2 decimals,
-e.g.
+.B -p, --swap
+Swap the shift axis: \fB-s\fR speed becomes the equivalent semitone
+pitch shift (duration kept, needs rubberband; SoX upsamples first so
+shifted highs survive), and \fB-S\fR semitones become the equivalent
+tape speed (pitch follows speed). Needs exactly one amount from
+\fB-s\fR/\fB-S\fR. Pitch results are labelled semitones rounded to 2
+decimals, e.g.
 .IR "[3.16st]" ;
 exact values live in the pipeline tag, which \fI-D\fR inverts exactly.
 .TP
 .B -S, --semitones \fIST\fR
-Pitch-shift by semitones: alone it implies \fB-p\fR; with
-\fB-s\fR it makes a combined speed+pitch job.
+Pitch-shift by semitones: alone it implies pitch-only; with
+\fB-s\fR it makes a combined speed+pitch job; with
+\fB-p\fR it becomes the equivalent tape speed.
 .TP
 .B -n, --dry-run
 Print output filename(s), convert nothing.
@@ -150,8 +154,10 @@ runs redirect their output into \fIDIR\fR instead.
 .B --in-place
 With \fI-N\fR: renametag alongside the inputs instead of
 copying to \fI./renametag/\fR. Asks \fI[y/N]\fR first (default no):
-originals move. Needs \fI-N\fR; cannot be combined with
-\fI--output-folder\fR or \fI-o\fR.
+originals move. Without \fI-N\fR: convert a single file into its
+output name next to the input and delete the original afterwards.
+Needs \fI-y\fR (deleting the source is destructive). Cannot be
+combined with \fI--output-folder\fR or \fI-o\fR.
 .TP
 .B -N, --renametag
 Renametag mode: rewrite tags and rename via stream copy, with no audio
@@ -400,7 +406,7 @@ Lev <lev@lusosterone.net>
 https://git.lusosterone.net/lev/nightcore
 .SH DEPENDENCIES
 At bare minimum python3 and FFmpeg. SoX is required for any resampling,
-and rubberband for any pitch shifting (-p, -S and pitch -D jobs).
+and rubberband for any pitch shifting (-S, -s -p and pitch -D jobs).
 A \fBqaac\fR binary is used for ALAC/AAC when
 present, with automatic fallback to FFmpeg (AAC fallback warns: it sounds
 worse). \fBlame\fR is the preferred MP3 encoder (libmp3lame fallback);
